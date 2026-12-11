@@ -27,6 +27,26 @@ export function createApp(path=process.env.DB_PATH || 'eventora.db', secret=proc
  app.post('/api/events/:id/book',(q:any,r)=>{const b=tx(()=>{const e=event(q.params.id),n=q.body.tickets;if(!positive(n)||n>e.seats||!Number.isSafeInteger(n*e.price))throw fail(400,'Invalid ticket count or insufficient seats');if(Date.parse(e.date)<=Date.now())throw fail(400,'Event has started');const id=randomUUID();db.prepare('UPDATE events SET seats=seats-? WHERE id=?').run(n,e.id);db.prepare('INSERT INTO bookings VALUES(?,?,?,?,?,?,?)').run(id,q.user.id,e.id,n,n*e.price,new Date().toISOString(),'confirmed');return db.prepare('SELECT * FROM bookings WHERE id=?').get(id);});r.status(201).json(b);});
  app.get('/api/bookings/me',(q:any,r)=>r.json(db.prepare('SELECT b.*,e.name,e.date FROM bookings b JOIN events e ON e.id=b.event_id WHERE user_id=? ORDER BY booked_at DESC').all(q.user.id)));
  app.post('/api/bookings/:id/cancel',(q:any,r)=>{tx(()=>{const b:any=db.prepare('SELECT * FROM bookings WHERE id=?').get(q.params.id);if(!b)throw fail(404,'Booking not found');if(b.user_id!==q.user.id)throw fail(403,'Not your booking');if(b.status!=='confirmed'||Date.parse(event(b.event_id).date)<=Date.now())throw fail(400,'Booking cannot be cancelled');db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(b.id);db.prepare('UPDATE events SET seats=seats+? WHERE id=?').run(b.tickets,b.event_id);});r.json({message:'Cancelled'});});
- app.use((e:any,q:any,r:any,next:any)=>{const duplicate=String(e.message).includes('UNIQUE constraint');r.status(e.status||(duplicate?409:500)).json({error:duplicate?'Email or event code already exists':e.status?e.message:'Server error'});});return {app,db};
+
+app.use((e:any,q:any,r:any,next:any)=>{
+    if(e.type === 'entity.parse.failed'){
+        return r.status(400).json({
+            error: 'Invalid JSON request body'
+        });
+    }
+
+    const duplicate = String(e.message).includes('UNIQUE constraint');
+
+    r.status(e.status || (duplicate ? 409 : 500)).json({
+        error: duplicate
+            ? 'Email or event code already exists'
+            : e.status
+                ? e.message
+                : 'Server error'
+    });
+});
+
+return {app,db};
+
 }
 if(process.argv[1]?.endsWith('server.ts'))createApp().app.listen(4000,()=>console.log('API on port 4000'));
