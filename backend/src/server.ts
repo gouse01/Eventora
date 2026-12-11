@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import { errorHandler } from './error-handler.ts';
 export function createApp(path=process.env.DB_PATH || 'eventora.db', secret=process.env.JWT_SECRET || '') {
  if(!secret) throw Error('Set JWT_SECRET');
  const db=new DatabaseSync(path); db.exec(`PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE,password TEXT,role TEXT); CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,code TEXT UNIQUE,name TEXT,venue TEXT,category TEXT,date TEXT,price INTEGER,seats INTEGER CHECK(seats>=0)); CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id),event_id TEXT REFERENCES events(id),tickets INTEGER,total INTEGER,booked_at TEXT,status TEXT);`);
@@ -28,25 +29,13 @@ export function createApp(path=process.env.DB_PATH || 'eventora.db', secret=proc
  app.get('/api/bookings/me',(q:any,r)=>r.json(db.prepare('SELECT b.*,e.name,e.date FROM bookings b JOIN events e ON e.id=b.event_id WHERE user_id=? ORDER BY booked_at DESC').all(q.user.id)));
  app.post('/api/bookings/:id/cancel',(q:any,r)=>{tx(()=>{const b:any=db.prepare('SELECT * FROM bookings WHERE id=?').get(q.params.id);if(!b)throw fail(404,'Booking not found');if(b.user_id!==q.user.id)throw fail(403,'Not your booking');if(b.status!=='confirmed'||Date.parse(event(b.event_id).date)<=Date.now())throw fail(400,'Booking cannot be cancelled');db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(b.id);db.prepare('UPDATE events SET seats=seats+? WHERE id=?').run(b.tickets,b.event_id);});r.json({message:'Cancelled'});});
 
-app.use((e:any,q:any,r:any,next:any)=>{
-    if(e.type === 'entity.parse.failed'){
-        return r.status(400).json({
-            error: 'Invalid JSON request body'
-        });
-    }
+app.use(errorHandler);
 
-    const duplicate = String(e.message).includes('UNIQUE constraint');
-
-    r.status(e.status || (duplicate ? 409 : 500)).json({
-        error: duplicate
-            ? 'Email or event code already exists'
-            : e.status
-                ? e.message
-                : 'Server error'
-    });
-});
-
-return {app,db};
-
+return { app, db };
 }
-if(process.argv[1]?.endsWith('server.ts'))createApp().app.listen(4000,()=>console.log('API on port 4000'));
+
+if (process.argv[1]?.endsWith('server.ts')) {
+    createApp().app.listen(4000, () =>
+        console.log('API on port 4000')
+    );
+}
