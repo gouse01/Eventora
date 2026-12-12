@@ -145,6 +145,31 @@ Additional tests were introduced to verify authentication, authorization, event 
 ## Screenshots
 
 Application screenshots will be added before final submission.
+## Screenshots
+
+### Home Page
+![Home Page](screenshots/HomePage.png)
+
+### Login Page
+![Login](screenshots/login.png)
+
+### Explore Events
+![Explore Events](screenshots/Explore.png)
+
+### Search and Filters
+![Search](screenshots/Search.png)
+
+### Ticket Booking
+![Booking Popup](screenshots/BookingPopup.png)
+
+### My Bookings
+![My Bookings](screenshots/MyBooking.png)
+
+### Admin Dashboard
+![Admin Dashboard](screenshots/Admin.png)
+
+### Mobile Responsive View
+![Mobile View](screenshots/MobileView.png)
 
 ## My AI Usage
 
